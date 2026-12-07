@@ -43,11 +43,29 @@ tasklets.configure({ maxWorkers: 'auto' }); // same as os.availableParallelism()
 - **Type:** `number`
 - **Default:** `1`
 
-Minimum number of workers kept alive in the pool. These workers stay warm to reduce cold start latency when new tasks arrive.
+Number of workers kept warm in the pool. A new pool spawns them immediately (see `prewarm`), so the first task does not pay thread startup latency, and workers lost to timeouts, aborts or crashes are replenished. Set `0` for a fully lazy pool.
+
+Idle workers never keep the process alive: a script can exit without calling `shutdown()`.
 
 ```javascript
 tasklets.configure({ minWorkers: 4 }); // always keep 4 workers ready
+const lazy = new Tasklets({ minWorkers: 0 }); // spawn only on demand
 ```
+
+To wait until the workers are actually running (e.g. before serving traffic or benchmarking):
+
+```javascript
+const pool = new Tasklets({ minWorkers: 4 });
+await pool.warmup(); // resolves with the number of ready workers
+```
+
+---
+
+### `prewarm`
+- **Type:** `boolean`
+- **Default:** `true` (`false` for the default singleton)
+
+Spawn `minWorkers` eagerly when the pool is created or reconfigured, and replenish them during maintenance. The default singleton (`Tasklets.run()`) is lazy so that requiring the library never spawns threads; call `Tasklets.warmup()` to warm it explicitly.
 
 ---
 

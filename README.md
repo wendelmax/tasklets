@@ -151,7 +151,19 @@ console.log(Tasklets.getHealth());
 // { status: 'healthy', workers: 3, memoryUsagePercent: 62.1 }
 ```
 
+### `warmup(count?)`
+
+A new pool spawns `minWorkers` workers right away. `warmup()` waits until they are running, which removes thread startup latency from the first task:
+
+```js
+const pool = new Tasklets({ minWorkers: 4 });
+await pool.warmup();      // resolves with the number of ready workers
+await Tasklets.warmup(2); // the default singleton is lazy; warm it explicitly
+```
+
 ### `shutdown()`
+
+Idle workers never keep the process alive, so a script exits on its own once its tasks finish. Call `shutdown()` to release workers early, for example in a long-running server.
 
 Terminate all workers. Tasks still running or queued are rejected with an `Error` whose `code` is `'ERR_TASKLETS_TERMINATED'`, so no promise is left pending forever:
 
@@ -310,7 +322,8 @@ Both share the same interface.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `maxWorkers` | `number` \| `'auto'` | CPU count | Max worker threads |
-| `minWorkers` | `number` | `1` | Workers kept alive when idle |
+| `minWorkers` | `number` | `1` | Workers kept warm; spawned on pool creation (0 = fully lazy) |
+| `prewarm` | `boolean` | `true` | Spawn `minWorkers` eagerly (default singleton: `false`) |
 | `idleTimeout` | `number` | `5000` | ms before killing idle workers |
 | `timeout` | `number` | `0` | Global task timeout in ms, execution time only (0 = no limit). Overridable per task |
 | `logging` | `string` | `'error'` | `'debug'` \| `'info'` \| `'warn'` \| `'error'` \| `'none'` |

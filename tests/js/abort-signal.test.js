@@ -37,7 +37,7 @@ describe('AbortSignal and per-task timeout', () => {
         test('rejects immediately with the reason of an already aborted signal', async () => {
             const reason = new Error('cancelled before start');
             await expect(tasklets.run({ task: () => 1, signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
-            expect(tasklets.getStats().totalWorkers).toBe(0);
+            expect(tasklets.getStats().totalTasks).toBe(0); // never dispatched
         });
     });
 
@@ -127,7 +127,7 @@ describe('AbortSignal and per-task timeout', () => {
         });
 
         test('does not count worker startup against the timeout', async () => {
-            tasklets = new Tasklets({ logging: 'none', maxWorkers: 1, timeout: 200 });
+            tasklets = new Tasklets({ logging: 'none', maxWorkers: 1, timeout: 200, prewarm: false });
 
             // Cold pool: the worker is spawned for this task, so no timer yet
             const cold = tasklets.run(() => 'cold');
