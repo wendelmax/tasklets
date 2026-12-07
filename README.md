@@ -129,9 +129,28 @@ const [a, b] = await Tasklets.runAll([
 ]);
 ```
 
+#### Coalescing small tasks
+
+Every task normally costs one worker round-trip (serialize, authenticate, deserialize, reply). For sub-millisecond tasks that fixed cost dominates. `coalesce` packs many tasks into one message; the worker runs them sequentially and replies with all their results at once:
+
+```js
+const squares = await Tasklets.runAll(
+  numbers.map(n => ({ task: (x) => x * x, args: [n] })),
+  { coalesce: true } // or a number: max tasks per message
+);
+```
+
+- `true` picks the chunk size for you: the tasks are split into about 4 chunks per worker (at most 256 tasks per message), so every worker gets work. A number sets the maximum tasks per message.
+- Results, per-task errors and order are exactly as without `coalesce`: a failing task only fails its own slot. A function shared by many tasks is sent once per message.
+- A chunk is one unit of work for the pool: the global `timeout` measures the whole chunk, and aborting `signal` (or `shutdown()`) rejects every task of each pending chunk. A task that crashes its worker fails its chunk.
+- Chunks are queued with the call's default `priority`. Tasks that set their own `signal`, `timeout`, `priority` or `transfer` are dispatched individually, so those options keep working.
+- Coalesced tasks can still return results with [`transfer(value, list)`](#run-task-args-transfer--zero-copy-buffers).
+- Tasks in a chunk run one after another, even async ones. Keep `coalesce` for many short tasks; long tasks gain nothing from it.
+- `batch(tasks, { coalesce })` works the same; `onProgress` is still called once per task, but the calls arrive in bursts as each chunk completes.
+
 ### `batch(tasks, options?)`
 
-Run a set of named tasks with progress tracking:
+Run a set of named tasks with progress tracking (accepts `signal` and [`coalesce`](#coalescing-small-tasks) like `runAll`):
 
 ```js
 const results = await Tasklets.batch(
@@ -385,6 +404,7 @@ node benches/crypto-hash.js           # CPU-bound throughput
 node benches/optimization-benchmark.js # 1000-task batch
 node benches/scaling-test.js          # pool scaling behaviour
 node benches/sync-io-comparison.js    # file I/O offloading
+node benches/coalesce.js              # small-task throughput with coalescing
 ```
 
 For three-way comparisons (blocking vs raw workers vs Tasklets), see:
@@ -418,6 +438,8 @@ run(fn, args)
 | `fnCache` | `WeakMap` | Caches `toString()` for reused functions |
 | `taskQueue` | array + offset | Ring-buffer (no `shift()` reindexing) |
 | `activeTasks` | `Map` | In-flight task tracking |
+
+Each worker also caches compiled task functions by source (bounded `Map`, 256 entries), so a reused function is compiled once per worker instead of once per task.
 
 - **Fast Path**: dispatch immediately when a worker is idle (no queuing)
 - **Slow Path**: enqueue when all workers busy, dispatch as soon as one frees up

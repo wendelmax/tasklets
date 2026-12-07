@@ -58,6 +58,11 @@ async function testTypeScriptAPI() {
   ]);
   console.log('runAll working:', results);
 
+  // Test coalesced runAll (many small tasks per worker message)
+  const coalesced: number[] = await tasklets.runAll<number>([1, 2, 3].map(n => ({ task: (x: number) => x * 2, args: [n] })), { coalesce: true });
+  const chunked = await tasklets.batch([() => 1, () => 2], { coalesce: 2 });
+  console.log('Coalesced runAll/batch working:', coalesced, chunked.length);
+
   // Test batch processing
   const batchResults = await tasklets.batch([
     { name: 'test-task', task: () => 'Hello from TypeScript!' }

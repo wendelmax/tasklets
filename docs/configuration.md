@@ -141,6 +141,8 @@ tasklets.run({ task: slowTask, signal: controller.signal });
 controller.abort(); // rejects with signal.reason
 ```
 
+With `runAll(tasks, { coalesce })` or `batch(tasks, { coalesce })`, several tasks travel in one worker message and the global timeout applies to that whole chunk: if it expires, every task of the chunk rejects with the timeout error. Tasks that set their own `timeout` or `signal` are dispatched individually and keep their own limits.
+
 ---
 
 ### `maxMemory`

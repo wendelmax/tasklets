@@ -60,18 +60,23 @@ export interface RetryOptions {
 }
 
 export interface RunAllOptions {
-  /** Default signal for tasks that do not set their own. */
+  /** Default signal for tasks that do not set their own. With `coalesce`, aborting rejects every task of each pending chunk. */
   signal?: AbortSignal;
   /** Default priority for tasks that do not set their own. */
   priority?: TaskPriority;
+  /**
+   * Sends many tasks per worker message, run sequentially in the worker, to cut per-message
+   * overhead for sub-millisecond tasks. `true` picks the chunk size automatically (spreads the
+   * tasks over all workers, at most 256 per message); a number is the maximum tasks per message.
+   * The global timeout and `signal` apply per chunk. Tasks that set their own `signal`,
+   * `timeout`, `priority` or `transfer` are dispatched individually. Default: off.
+   */
+  coalesce?: boolean | number;
 }
 
-export interface BatchOptions {
+export interface BatchOptions extends RunAllOptions {
+  /** Called once per task. With `coalesce`, calls arrive in bursts as each chunk completes. */
   onProgress?: (progress: { completed: number; total: number; percentage: number }) => void;
-  /** Default signal for tasks that do not set their own. */
-  signal?: AbortSignal;
-  /** Default priority for tasks that do not set their own. */
-  priority?: TaskPriority;
 }
 
 export interface TaskletStats {
