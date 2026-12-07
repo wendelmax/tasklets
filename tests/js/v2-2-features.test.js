@@ -71,8 +71,11 @@ describe('Tasklets v2.2 Feature Validation', () => {
                 expect.stringContaining('Memory limit reached')
             );
 
-            // Cleanup
+            // Cleanup: shutdown rejects the task still waiting in the queue
             warnSpy.mockRestore();
+            const rejected = expect(promise).rejects.toMatchObject({ code: 'ERR_TASKLETS_TERMINATED' });
+            await tasklets.shutdown();
+            await rejected;
         });
 
         test('should allow worker spawning when memory is within limits', async () => {

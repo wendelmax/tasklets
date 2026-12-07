@@ -449,5 +449,8 @@ async function bulkheadPattern() {
     console.log('\nError handling example completed!');
   } catch (error) {
     console.error('Error in main execution:', error.message);
+  } finally {
+    // Clean up workers so the process can exit
+    await tasklets.shutdown();
   }
 })(); 
