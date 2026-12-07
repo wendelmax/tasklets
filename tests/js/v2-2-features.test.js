@@ -1,6 +1,14 @@
 const Tasklets = require('../../lib/index');
 const os = require('os');
 
+// Memory is read via process.constrainedMemory()/availableMemory() (cgroup-aware),
+// so mock those together with the host total.
+function mockMemory(total, free) {
+    jest.spyOn(os, 'totalmem').mockReturnValue(total);
+    jest.spyOn(process, 'constrainedMemory').mockReturnValue(0);
+    jest.spyOn(process, 'availableMemory').mockReturnValue(free);
+}
+
 describe('Tasklets v2.2 Feature Validation', () => {
     let tasklets;
 
@@ -37,8 +45,7 @@ describe('Tasklets v2.2 Feature Validation', () => {
         test('should block worker spawning when memory limit is exceeded', async () => {
             // Mock OS memory
             // Total: 1000, Free: 100 (90% used)
-            jest.spyOn(os, 'totalmem').mockReturnValue(1000);
-            jest.spyOn(os, 'freemem').mockReturnValue(100);
+            mockMemory(1000, 100);
 
             tasklets = new Tasklets({
                 maxMemory: 80, // Limit at 80% usage
@@ -71,8 +78,7 @@ describe('Tasklets v2.2 Feature Validation', () => {
         test('should allow worker spawning when memory is within limits', async () => {
             // Mock OS memory
             // Total: 1000, Free: 500 (50% used)
-            jest.spyOn(os, 'totalmem').mockReturnValue(1000);
-            jest.spyOn(os, 'freemem').mockReturnValue(500);
+            mockMemory(1000, 500);
 
             tasklets = new Tasklets({
                 maxMemory: 80,

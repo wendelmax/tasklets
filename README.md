@@ -216,7 +216,7 @@ Tasklets.setWorkloadType('mixed'); // default (5s)
 
 ### 6. Memory safety
 
-Built-in protection even without explicit config:
+Built-in protection even without explicit config. Memory is measured against the container's limit (cgroups) when there is one, otherwise against the host's RAM:
 
 | Free RAM | Behavior |
 |----------|----------|

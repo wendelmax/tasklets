@@ -22,7 +22,7 @@ tasklets.enableAdaptiveMode();
 The `AdaptiveManager` monitors the internal task queue. If the queue length exceeds 3 tasks and there is room in the pool, a new worker is spawned immediately to handle the burst.
 
 ### System Health Protection
-The manager checks system memory every 1000ms. If free memory falls below 5%, it throttles the pool to a maximum of 1 worker until resources are reclaimed, preventing OOM (Out Of Memory) crashes.
+The manager checks system memory every 1000ms. If free memory (relative to the container's cgroup limit, when there is one) falls below 5%, it throttles the pool to a maximum of 1 worker until resources are reclaimed, preventing OOM (Out Of Memory) crashes.
 
 ## Workload Optimization
 
