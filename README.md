@@ -57,7 +57,28 @@ Strings are also accepted (see [MODULE: prefix](#module-prefix)):
 await Tasklets.run('MODULE:./path/to/module.js', arg);
 ```
 
-### `runAll(tasks)`
+### `run({ task, args, signal, timeout })`
+
+Options form, for cancellation and per-task timeouts:
+
+```js
+const controller = new AbortController();
+
+const promise = Tasklets.run({
+  task: (n) => heavyComputation(n),
+  args: [42],
+  signal: controller.signal, // or AbortSignal.timeout(5000)
+  timeout: 2000,             // overrides the global timeout; 0 disables it
+});
+
+controller.abort(); // rejects with signal.reason (an AbortError by default)
+```
+
+- A queued task is removed from the queue; a running one has its worker terminated (the only way to stop synchronous code). The pool spawns a fresh worker on demand.
+- `timeout` counts execution time, from the moment the task reaches a worker. A timeout rejects with an `Error` whose `name` is `'TimeoutError'` and `code` is `'ERR_TASK_TIMEOUT'`.
+- `runAll(tasks, { signal })`, `batch(tasks, { signal })` and `retry(task, { signal, timeout })` accept the same options; task objects in `runAll`/`batch` may set their own `signal` and `timeout`.
+
+### `runAll(tasks, options?)`
 
 Dispatch multiple tasks in parallel:
 
@@ -96,6 +117,8 @@ const result = await Tasklets.retry(unstableTask, {
   attempts: 5,
   delay: 200,
   backoff: 2,      // 200, 400, 800, 1600ms
+  timeout: 1000,   // per attempt; timed-out attempts are retried
+  signal,          // aborting stops retrying immediately
 });
 ```
 
@@ -282,7 +305,7 @@ Both share the same interface.
 | `maxWorkers` | `number` \| `'auto'` | CPU count | Max worker threads |
 | `minWorkers` | `number` | `1` | Workers kept alive when idle |
 | `idleTimeout` | `number` | `5000` | ms before killing idle workers |
-| `timeout` | `number` | `0` | Global task timeout (0 = no limit) |
+| `timeout` | `number` | `0` | Global task timeout in ms, measured from dispatch (0 = no limit). Overridable per task |
 | `logging` | `string` | `'error'` | `'debug'` \| `'info'` \| `'warn'` \| `'error'` \| `'none'` |
 | `workload` | `string` | `'mixed'` | `'cpu'` \| `'io'` \| `'mixed'` |
 | `adaptive` | `boolean` | `false` | Auto-scale based on system load |

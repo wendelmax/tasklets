@@ -3,12 +3,43 @@ export interface TaskletsConfig {
   workers?: number;                      // Alias for maxWorkers (deprecated, use maxWorkers)
   minWorkers?: number;                   // Minimum workers to keep alive
   idleTimeout?: number;          // Time in ms before killing idle workers
-  timeout?: number;              // Global task timeout
+  timeout?: number;              // Global task timeout in ms (execution time; 0 = none). Overridable per task
   logging?: 'debug' | 'info' | 'warn' | 'error' | 'none';
   workload?: 'cpu' | 'io' | 'mixed';    // Optimizes scheduler for workload type
   adaptive?: boolean;                    // Enable adaptive mode for auto-scaling
   maxMemory?: number;                    // Max memory usage in % (0-100). Safety limit (1 worker) at 5% free RAM.
   allowedModules?: string[];             // Optional allowlist for paths allowed in MODULE: prefix
+}
+
+export type TaskFunction<T = any> = ((...args: any[]) => T | Promise<T>) | string;
+
+export interface TaskOptions<T = any> {
+  task: TaskFunction<T>;
+  args?: any[];
+  /** Cancels the task: removed from the queue, or its worker terminated if already running. Rejects with signal.reason. */
+  signal?: AbortSignal;
+  /** Per-task timeout in ms, measured from dispatch to a worker. Overrides the global timeout; 0 disables it. */
+  timeout?: number;
+}
+
+export interface BatchTask<T = any> extends TaskOptions<T> {
+  name?: string;
+}
+
+export interface RetryOptions {
+  attempts?: number;
+  delay?: number;
+  backoff?: number;
+  /** Stops retrying (and any pending delay) when aborted. */
+  signal?: AbortSignal;
+  /** Timeout for each attempt; a timed-out attempt is retried. */
+  timeout?: number;
+}
+
+export interface BatchOptions {
+  onProgress?: (progress: { completed: number; total: number; percentage: number }) => void;
+  /** Default signal for tasks that do not set their own. */
+  signal?: AbortSignal;
 }
 
 export interface TaskletStats {
@@ -28,10 +59,11 @@ export declare class Tasklets {
   constructor(config?: TaskletsConfig);
 
   // Instance Methods
-  run<T = any>(task: ((...args: any[]) => T | Promise<T>) | string, ...args: any[]): Promise<T>;
-  runAll<T = any>(tasks: Array<((...args: any[]) => T | Promise<T>) | { task: any; args?: any[] }>): Promise<Array<T>>;
-  batch<T = any>(tasks: Array<((...args: any[]) => T | Promise<T>) | { task: any; args?: any[]; name?: string }>, options?: { onProgress?: (progress: { completed: number; total: number; percentage: number }) => void }): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
-  retry<T = any>(task: ((...args: any[]) => T | Promise<T>) | string, options?: { attempts?: number; delay?: number; backoff?: number }): Promise<T>;
+  run<T = any>(options: TaskOptions<T>): Promise<T>;
+  run<T = any>(task: TaskFunction<T>, ...args: any[]): Promise<T>;
+  runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: { signal?: AbortSignal }): Promise<Array<T>>;
+  batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
+  retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
 
   configure(config: TaskletsConfig): this;
   enableAdaptiveMode(): this;
@@ -44,10 +76,11 @@ export declare class Tasklets {
   shutdown(): Promise<void>;
 
   // Static Methods (Singleton Proxy)
-  static run<T = any>(task: ((...args: any[]) => T | Promise<T>) | string, ...args: any[]): Promise<T>;
-  static runAll<T = any>(tasks: Array<any>): Promise<Array<T>>;
-  static batch<T = any>(tasks: Array<any>, options?: any): Promise<Array<T>>;
-  static retry<T = any>(task: any, options?: any): Promise<T>;
+  static run<T = any>(options: TaskOptions<T>): Promise<T>;
+  static run<T = any>(task: TaskFunction<T>, ...args: any[]): Promise<T>;
+  static runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: { signal?: AbortSignal }): Promise<Array<T>>;
+  static batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
+  static retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
   static configure(config: TaskletsConfig): void;
   static enableAdaptiveMode(): void;
   static setWorkloadType(type: 'cpu' | 'io' | 'mixed'): void;
