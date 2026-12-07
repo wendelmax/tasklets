@@ -79,6 +79,37 @@ export interface BatchOptions extends RunAllOptions {
   onProgress?: (progress: { completed: number; total: number; percentage: number }) => void;
 }
 
+/** Builds a context's env in a worker: a function, or 'MODULE:/abs/path' (exporting the init function, or the env value itself). */
+export type ContextInit<E = any> = ((...args: any[]) => E | Promise<E>) | string;
+
+export interface ContextOptions<E = any> {
+  init: ContextInit<E>;
+  /** Arguments passed to init. Must be structured-cloneable. */
+  args?: any[];
+  /** Run with the env in each worker holding it when the context is closed: a function or 'MODULE:/abs/path'. */
+  dispose?: ((env: E) => void | Promise<void>) | string;
+}
+
+/** A context task receives the worker's env first, then its own args. */
+export type ContextTaskFunction<E = any, T = any> = ((env: E, ...args: any[]) => T | Promise<T>) | string;
+
+/** Same options as run(), with a task that receives the context env first. */
+export interface ContextTaskOptions<E = any, T = any> extends Omit<TaskOptions<T>, 'task'> {
+  task: ContextTaskFunction<E, T>;
+}
+
+/** Handle returned by createContext(); not constructible directly. */
+export declare class TaskletsContext<E = any> {
+  private constructor();
+  readonly id: number;
+  /** True once close() was called or the pool was shut down. */
+  readonly closed: boolean;
+  run<T = any>(options: ContextTaskOptions<E, T>): Promise<T>;
+  run<T = any>(task: ContextTaskFunction<E, T>, ...args: any[]): Promise<T>;
+  /** Rejects new tasks (code 'ERR_CONTEXT_CLOSED'), waits for submitted ones, then runs dispose and drops the env in every worker. */
+  close(): Promise<void>;
+}
+
 export interface TaskletStats {
   activeTasks: number;
   activeWorkers: number;
@@ -102,6 +133,9 @@ export declare class Tasklets {
   runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: RunAllOptions): Promise<Array<T>>;
   batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
   retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
+  /** Creates long-lived per-worker state. Resolves once init has succeeded on one worker; rejects with code 'ERR_CONTEXT_INIT' if it fails. */
+  createContext<E = any>(options: ContextOptions<E>): Promise<TaskletsContext<E>>;
+  createContext<E = any>(init: ContextInit<E>, ...args: any[]): Promise<TaskletsContext<E>>;
 
   configure(config: TaskletsConfig): this;
   enableAdaptiveMode(): this;
@@ -125,6 +159,8 @@ export declare class Tasklets {
   static batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
   static retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
   static warmup(count?: number): Promise<number>;
+  static createContext<E = any>(options: ContextOptions<E>): Promise<TaskletsContext<E>>;
+  static createContext<E = any>(init: ContextInit<E>, ...args: any[]): Promise<TaskletsContext<E>>;
   static configure(config: TaskletsConfig): void;
   static enableAdaptiveMode(): void;
   static setWorkloadType(type: 'cpu' | 'io' | 'mixed'): void;

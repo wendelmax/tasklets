@@ -365,6 +365,46 @@ console.log('User:', result);
 
 > **Why does this work?** The worker module is loaded with `require()` inside the worker thread, giving it access to the full Node.js module system, environment variables, and the ability to create its own connection pools or service instances.
 
+### Workaround 3 — Keep the service alive with a worker context
+
+Workaround 2 connects on every task. A worker context builds the service once per worker and hands it to every task as `env`:
+
+```javascript
+// workers/db-init.cjs — the export is the init function
+const { Client } = require('pg');
+
+module.exports = async function(connectionString) {
+    const client = new Client({ connectionString });
+    await client.connect();
+    return { client };
+};
+
+// workers/db-close.cjs — the export is the dispose function
+module.exports = (env) => env.client.end();
+```
+
+```javascript
+// main.js
+const path = require('path');
+
+const db = await tasklets.createContext({
+    init: `MODULE:${path.resolve('./workers/db-init.cjs')}`,
+    args: [process.env.DATABASE_URL],
+    dispose: `MODULE:${path.resolve('./workers/db-close.cjs')}`
+});
+
+// Inline tasks get the env as their first argument; `env.client` keeps its methods
+// because it never leaves the worker.
+const user = await db.run(async (env, id) => {
+    const { rows } = await env.client.query('SELECT * FROM users WHERE id = $1', [id]);
+    return rows[0];
+}, userId);
+
+await db.close(); // runs dispose in every worker holding a connection
+```
+
+Each worker that runs a task of the context opens its own connection (up to `maxWorkers` connections). Both paths must be listed in `allowedModules` when it is set. See [worker contexts](../README.md#createcontextinit-args--worker-contexts) for the full semantics.
+
 ### Summary
 
 | Scenario | Recommended Approach |
@@ -372,6 +412,7 @@ console.log('User:', result);
 | Pure CPU work (math, parsing) | Inline function with plain arguments |
 | Needs `require()` / external packages | `MODULE:` prefix |
 | Needs a database / service connection | `MODULE:` prefix (instantiate inside worker) |
+| Expensive state reused across tasks (model, connection, table) | Worker context (`createContext`) |
 | Class instance with only data properties | Pass as a plain object `{ ...bean }` |
 
 ---
