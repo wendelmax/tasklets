@@ -35,7 +35,7 @@
   "license": "MIT",
   "devDependencies": {
     "benchmark": "^2.1.4",
-    "jest": "^29.7.0",
+    "jest": "^30.5.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
   },
@@ -62,5 +62,11 @@
   "funding": {
     "type": "github",
     "url": "https://github.com/sponsors/wendelmax"
+  },
+  "overrides": {
+    "glob": "^15.0.2",
+    "test-exclude": {
+      "minimatch": "^11.0.10"
+    }
   }
 }
