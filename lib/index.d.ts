@@ -72,7 +72,9 @@ export declare class Tasklets {
   getStats(): TaskletStats;
   getHealth(): { status: string; workers: number; memoryUsagePercent: number };
 
+  /** Terminates all workers. Running and queued tasks are rejected with code 'ERR_TASKLETS_TERMINATED'. */
   terminate(): Promise<void>;
+  /** Emits 'shutdown', then terminate(). Running and queued tasks are rejected with code 'ERR_TASKLETS_TERMINATED'. */
   shutdown(): Promise<void>;
 
   // Static Methods (Singleton Proxy)

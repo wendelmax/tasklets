@@ -206,3 +206,48 @@ describe('AbortSignal and per-task timeout', () => {
         });
     });
 });
+
+describe('shutdown with pending tasks', () => {
+    const spin = () => { while (true) { } };
+
+    test('rejects running and queued tasks instead of leaving them pending', async () => {
+        const tasklets = new Tasklets({ logging: 'none', maxWorkers: 1 });
+        const running = tasklets.run(spin);
+        const queued = tasklets.run(() => 'never runs');
+        expect(tasklets.getStats().queuedTasks).toBe(1);
+
+        // Handlers must be attached before shutdown, as the rejections happen during it
+        const runningRejects = expect(running).rejects.toMatchObject({ code: 'ERR_TASKLETS_TERMINATED' });
+        const queuedRejects = expect(queued).rejects.toThrow('Tasklets instance was shut down before the task completed');
+
+        await tasklets.shutdown();
+
+        await runningRejects;
+        await queuedRejects;
+        expect(tasklets.getStats().activeTasks).toBe(0);
+        expect(tasklets.getStats().queuedTasks).toBe(0);
+    });
+
+    test('rejects pending batch/runAll tasks and releases signal listeners', async () => {
+        const tasklets = new Tasklets({ logging: 'none', maxWorkers: 1 });
+        const controller = new AbortController();
+        const all = tasklets.runAll([spin, () => 1, () => 2], { signal: controller.signal });
+        const batch = tasklets.batch([{ name: 'b', task: () => 3 }], { signal: controller.signal });
+
+        await tasklets.shutdown();
+
+        const results = await all;
+        results.forEach(r => expect(r).toMatchObject({ code: 'ERR_TASKLETS_TERMINATED' }));
+        expect(await batch).toEqual([{ name: 'b', success: false, error: 'Tasklets instance was shut down before the task completed' }]);
+        expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+    });
+
+    test('a task finishing during shutdown is not settled twice', async () => {
+        const tasklets = new Tasklets({ logging: 'none', maxWorkers: 2 });
+        const quick = tasklets.run(() => 'done');
+        await expect(quick).resolves.toBe('done');
+        await expect(tasklets.shutdown()).resolves.toBeUndefined();
+        await expect(tasklets.shutdown()).resolves.toBeUndefined();
+        await expect(tasklets.run(() => 1)).rejects.toThrow('Tasklets instance is terminated');
+    });
+});

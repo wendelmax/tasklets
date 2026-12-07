@@ -153,11 +153,18 @@ console.log(Tasklets.getHealth());
 
 ### `shutdown()`
 
-Gracefully terminate all workers:
+Terminate all workers. Tasks still running or queued are rejected with an `Error` whose `code` is `'ERR_TASKLETS_TERMINATED'`, so no promise is left pending forever:
 
 ```js
+const pending = Tasklets.run(longTask).catch(err => {
+  if (err.code === 'ERR_TASKLETS_TERMINATED') return null; // cancelled by shutdown
+  throw err;
+});
+
 await Tasklets.shutdown();
 ```
+
+> Handle those promises (or await what you started) before calling `shutdown()`: an unhandled rejection terminates the process under Node's default `--unhandled-rejections=throw`.
 
 ---
 
