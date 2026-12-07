@@ -25,7 +25,7 @@ No lint, no format, no typecheck configured.
 - **Function string cache**: `WeakMap` avoids repeated `toString()` for reused function objects.
 - **Secret auth**: every instance generates a random 32-byte hex token. Workers validate every message against it. Not configurable.
 - **`MODULE:` prefix**: pass a string `'MODULE:/path/to/module'` to `require()` inside a worker. An `allowedModules` config option can restrict which paths are permitted.
-- **Memory safety** (built-in, even with `maxMemory: 0`): free RAM < 5% → cap pool to 1 worker; < 15% → cap to 70% of configured max.
+- **Memory safety** (built-in, even with `maxMemory: 0`): free RAM < 5% → cap pool to 1 worker; < 15% → cap to 70% of configured max. Memory and CPU probes live in `lib/system.js` and are container-aware (`process.constrainedMemory()`/`availableMemory()`, `os.availableParallelism()`); tests mock those, not `os.freemem()`.
 - **No ESM**: CommonJS only (`require` / `module.exports`).
 
 ## Testing
