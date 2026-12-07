@@ -9,7 +9,10 @@ export interface TaskletsConfig {
   adaptive?: boolean;                    // Enable adaptive mode for auto-scaling
   maxMemory?: number;                    // Max memory usage in % (0-100). Safety limit (1 worker) at 5% free RAM.
   allowedModules?: string[];             // Optional allowlist for paths allowed in MODULE: prefix
+  priorityAging?: number;                // Serve a lower priority after it was passed over this many times (default 10; 0 = strict)
 }
+
+export type TaskPriority = 'high' | 'normal' | 'low';
 
 export type TaskFunction<T = any> = ((...args: any[]) => T | Promise<T>) | string;
 
@@ -20,6 +23,8 @@ export interface TaskOptions<T = any> {
   signal?: AbortSignal;
   /** Per-task timeout in ms, execution time only (queue wait and worker startup excluded). Overrides the global timeout; 0 disables it. */
   timeout?: number;
+  /** Queue priority when all workers are busy (default 'normal'). */
+  priority?: TaskPriority;
 }
 
 export interface BatchTask<T = any> extends TaskOptions<T> {
@@ -34,12 +39,23 @@ export interface RetryOptions {
   signal?: AbortSignal;
   /** Timeout for each attempt; a timed-out attempt is retried. */
   timeout?: number;
+  /** Queue priority of each attempt. */
+  priority?: TaskPriority;
+}
+
+export interface RunAllOptions {
+  /** Default signal for tasks that do not set their own. */
+  signal?: AbortSignal;
+  /** Default priority for tasks that do not set their own. */
+  priority?: TaskPriority;
 }
 
 export interface BatchOptions {
   onProgress?: (progress: { completed: number; total: number; percentage: number }) => void;
   /** Default signal for tasks that do not set their own. */
   signal?: AbortSignal;
+  /** Default priority for tasks that do not set their own. */
+  priority?: TaskPriority;
 }
 
 export interface TaskletStats {
@@ -47,6 +63,7 @@ export interface TaskletStats {
   activeWorkers: number;
   totalWorkers: number;
   queuedTasks: number;
+  queuedByPriority: Record<TaskPriority, number>;
   idleWorkers: number;
   throughput: number;
   avgTaskTime: number;
@@ -61,7 +78,7 @@ export declare class Tasklets {
   // Instance Methods
   run<T = any>(options: TaskOptions<T>): Promise<T>;
   run<T = any>(task: TaskFunction<T>, ...args: any[]): Promise<T>;
-  runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: { signal?: AbortSignal }): Promise<Array<T>>;
+  runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: RunAllOptions): Promise<Array<T>>;
   batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
   retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
 
@@ -80,7 +97,7 @@ export declare class Tasklets {
   // Static Methods (Singleton Proxy)
   static run<T = any>(options: TaskOptions<T>): Promise<T>;
   static run<T = any>(task: TaskFunction<T>, ...args: any[]): Promise<T>;
-  static runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: { signal?: AbortSignal }): Promise<Array<T>>;
+  static runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: RunAllOptions): Promise<Array<T>>;
   static batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
   static retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
   static configure(config: TaskletsConfig): void;

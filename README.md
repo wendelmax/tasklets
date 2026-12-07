@@ -37,7 +37,7 @@ Complete rewrite from v2.x focused on performance, maintainability, and Node 22+
 
 - **O(1) idle worker dispatch** — idle workers tracked in a Set, not an array scan
 - **WeakMap worker lookup** — message handler resolves workers by reference, no linear search
-- **Ring-buffer queue** — tasks are dequeued by incrementing an offset instead of `Array.shift()`
+- **Ring-buffer priority queue** — one FIFO ring per priority level, dequeued by incrementing an offset instead of `Array.shift()`
 - **Function string cache** — repeated `run()` calls with the same function object skip `toString()`
 - **Ring-buffer metrics** — rolling execution-time window uses a pre-allocated ring buffer
 
@@ -77,6 +77,19 @@ controller.abort(); // rejects with signal.reason (an AbortError by default)
 - A queued task is removed from the queue; a running one has its worker terminated (the only way to stop synchronous code). The pool spawns a fresh worker on demand.
 - `timeout` counts execution time only: time waiting in the queue and worker thread startup are excluded. A timeout rejects with an `Error` whose `name` is `'TimeoutError'` and `code` is `'ERR_TASK_TIMEOUT'`.
 - `runAll(tasks, { signal })`, `batch(tasks, { signal })` and `retry(task, { signal, timeout })` accept the same options; task objects in `runAll`/`batch` may set their own `signal` and `timeout`.
+
+### Task priority
+
+When every worker is busy, queued tasks are served by priority (`'high'` > `'normal'` > `'low'`), FIFO within a level. The default is `'normal'`, so code that sets no priority keeps strict FIFO order.
+
+```js
+Tasklets.run({ task: healthCheck, priority: 'high' });          // jumps ahead of queued work
+Tasklets.batch(reportJobs, { priority: 'low' });                 // default for the whole batch
+Tasklets.runAll([a, { task: b, priority: 'high' }], { priority: 'low' });
+```
+
+Low priority is delayed but never starved: a lower level that has been passed over `priorityAging` times in a row (default `10`) gets the next free worker. Set `priorityAging: 0` for strict priority. `getStats().queuedByPriority` shows the backlog per level.
+
 
 ### `runAll(tasks, options?)`
 
@@ -318,6 +331,7 @@ Both share the same interface.
 | `adaptive` | `boolean` | `false` | Auto-scale based on system load |
 | `maxMemory` | `number` | `0` | Max memory % before blocking spawns (0 = no limit) |
 | `allowedModules` | `string[]` | `null` | Allowlist for `MODULE:` paths |
+| `priorityAging` | `number` | `10` | Serve a lower priority after it was skipped this many times (0 = strict priority) |
 
 ---
 
