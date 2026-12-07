@@ -8,6 +8,12 @@ Tasklets is a high-performance, intelligent multi-threading library for Node.js.
 - **Zero Dependencies**: Pure JavaScript implementation.
 - **Polymorphic API**: Seamlessly handle single tasks or arrays of tasks with one method.
 - **Cross-Platform**: Works on Windows, Linux, and macOS without compilation.
+- **Cancellation & Timeouts**: `AbortSignal` support and per-task timeouts that measure execution time only.
+- **Priorities**: `'high'` / `'normal'` / `'low'` queues with aging, so nothing starves.
+- **Zero-Copy Buffers**: `transfer` moves large buffers to and from workers without copying.
+- **Coalescing**: `runAll(tasks, { coalesce: true })` batches many small tasks per worker message.
+- **Worker Contexts**: `createContext()` keeps expensive state alive in workers across tasks.
+- **Container-Aware**: pool sizing respects cgroup memory and CPU limits.
 
 ---
 
@@ -18,7 +24,7 @@ npm install @wendelmax/tasklets
 ```
 
 ### Prerequisites
-- **Node.js**: v14.0.0 or higher.
+- **Node.js**: v22.0.0 or higher.
 - **No Build Tools Required**: Unlike previous versions, you do **not** need Python or C++ compilers.
 
 ---

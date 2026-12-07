@@ -449,5 +449,7 @@ Tasklets.configure({ maxWorkers: 4 });
 Tasklets.run(() => Math.random());
 Tasklets.enableAdaptiveMode();
 Tasklets.setWorkloadType('cpu');
+await Tasklets.warmup();                     // spawn and wait for minWorkers
+const ctx = await Tasklets.createContext(init); // worker context on the singleton
 Tasklets.shutdown();
 ```
