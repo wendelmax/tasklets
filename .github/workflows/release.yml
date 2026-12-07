@@ -7,8 +7,12 @@ on:
 
 # Trusted publishing: npm authenticates this workflow through GitHub's OIDC
 # token, so no NPM_TOKEN secret is stored, and the package gets provenance.
-# Configure once on npmjs.com: package Settings > Trusted Publisher >
-# GitHub Actions, repository wendelmax/tasklets, workflow release.yml.
+# Configured on npmjs.com: package Settings > Trusted publishing > GitHub
+# Actions, repository wendelmax/tasklets, workflow release.yml, staging only.
+#
+# The workflow stages the release; it goes public only after a maintainer
+# approves it with 2FA (npmjs.com > package > Staged Packages > Approve,
+# or `npm stage approve <stage-id>`).
 permissions:
   contents: read
   id-token: write
@@ -22,7 +26,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          # Trusted publishing needs npm >= 11.5.1, bundled with Node 24
+          # npm stage publish needs npm >= 11.15.0, bundled with Node 24
           node-version: '24.x'
           registry-url: 'https://registry.npmjs.org'
           cache: 'npm'
@@ -41,4 +45,13 @@ jobs:
       - run: npm ci
       - run: npm test
 
-      - run: npm publish --access public
+      - name: Check npm supports staged publishing
+        run: |
+          node -e '
+            const [maj, min] = process.argv[1].split(".").map(Number);
+            if (maj < 11 || (maj === 11 && min < 15)) {
+              console.error("::error::npm " + process.argv[1] + " is too old for npm stage publish (needs >= 11.15.0)");
+              process.exit(1);
+            }' "$(npm -v)"
+
+      - run: npm stage publish --access public
