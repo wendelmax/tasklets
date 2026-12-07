@@ -4,18 +4,33 @@ const Tasklets = require('../../lib/index');
 
 const LIB = path.join(__dirname, '../../lib/index');
 
+// Child processes report a healthy machine too, so the adaptive memory cap
+// of a loaded CI runner cannot change how many workers they get.
+const HEALTHY_MEMORY = 'process.constrainedMemory = () => 0; process.availableMemory = () => require("os").totalmem() / 2;';
+
 function runScript(code) {
-    return spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 15000 });
+    return spawnSync(process.execPath, ['-e', HEALTHY_MEMORY + code], { encoding: 'utf8', timeout: 15000 });
 }
 
 describe('Pre-warmed workers (minWorkers)', () => {
     let tasklets;
+
+    // Pool sizing depends on free memory (the adaptive cap drops to 70% of
+    // maxWorkers below 15% free, which CI runners often hit). Simulate a
+    // healthy machine so these tests are deterministic.
+    beforeEach(() => {
+        const os = require('os');
+        jest.spyOn(os, 'totalmem').mockReturnValue(16 * 1024 ** 3);
+        jest.spyOn(process, 'constrainedMemory').mockReturnValue(0);
+        jest.spyOn(process, 'availableMemory').mockReturnValue(8 * 1024 ** 3);
+    });
 
     afterEach(async () => {
         if (tasklets) {
             try { await tasklets.shutdown(); } catch (e) { /* ignore */ }
             tasklets = null;
         }
+        jest.restoreAllMocks();
     });
 
     test('constructor spawns minWorkers workers eagerly', () => {
@@ -53,18 +68,17 @@ describe('Pre-warmed workers (minWorkers)', () => {
     });
 
     test('pre-warm respects memory limits', () => {
-        const os = require('os');
-        const spies = [
-            jest.spyOn(os, 'totalmem').mockReturnValue(1000),
-            jest.spyOn(process, 'constrainedMemory').mockReturnValue(0),
-            jest.spyOn(process, 'availableMemory').mockReturnValue(10) // 99% used
-        ];
-        try {
-            tasklets = new Tasklets({ logging: 'none', minWorkers: 2, maxMemory: 80 });
-            expect(tasklets.getStats().totalWorkers).toBe(0);
-        } finally {
-            spies.forEach(s => s.mockRestore());
-        }
+        process.availableMemory.mockReturnValue(1024 ** 3); // ~94% used
+        tasklets = new Tasklets({ logging: 'none', minWorkers: 2, maxMemory: 80 });
+        expect(tasklets.getStats().totalWorkers).toBe(0);
+    });
+
+    test('replenishment respects the adaptive memory cap', async () => {
+        tasklets = new Tasklets({ logging: 'none', minWorkers: 2, maxWorkers: 2, timeout: 100 });
+        await expect(tasklets.run(() => { while (true) { } })).rejects.toMatchObject({ code: 'ERR_TASK_TIMEOUT' });
+        process.availableMemory.mockReturnValue(1024 ** 3); // ~6% free -> cap = floor(2 * 0.7) = 1
+        tasklets._maintenance();
+        expect(tasklets.getStats().totalWorkers).toBe(1);
     });
 
     test('warmup() resolves once workers are running', async () => {
