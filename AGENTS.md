@@ -21,7 +21,7 @@ No lint, no format, no typecheck configured.
 - **Fast Path**: task dispatches immediately when a worker is idle; only queues when all workers busy.
 - **O(1) idle worker lookup**: idle workers tracked in a Set — no linear scan.
 - **WeakMap worker resolution**: message handler resolves worker objects by thread reference.
-- **Ring-buffer queue**: tasks dequeued via offset increment, not `Array.shift()`.
+- **Priority queue** (`lib/queue.js`): one ring buffer per level (`high`/`normal`/`low`), dequeued via offset increment, not `Array.shift()`. Aging (`priorityAging`, default 10 skips) prevents starvation.
 - **Function string cache**: `WeakMap` avoids repeated `toString()` for reused function objects.
 - **Secret auth**: every instance generates a random 32-byte hex token. Workers validate every message against it. Not configurable.
 - **`MODULE:` prefix**: pass a string `'MODULE:/path/to/module'` to `require()` inside a worker. An `allowedModules` config option can restrict which paths are permitted.

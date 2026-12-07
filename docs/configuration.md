@@ -159,6 +159,19 @@ The check is container-aware: it uses `process.constrainedMemory()` and `process
 
 ---
 
+### `priorityAging`
+- **Type:** `number` (non-negative integer)
+- **Default:** `10`
+
+Tasks that wait in the queue are served by priority (`'high'` > `'normal'` > `'low'`, set per task with `run({ task, priority })` or as a default in `runAll`/`batch`/`retry` options). To keep low-priority work from starving, a lower level that has been passed over `priorityAging` times in a row is served next. `0` disables aging (strict priority).
+
+```javascript
+tasklets.configure({ priorityAging: 5 }); // low priority gets a turn after 5 skips
+tasklets.run({ task: urgentFn, priority: 'high' });
+```
+
+---
+
 ### `logging`
 - **Type:** `'debug' | 'info' | 'warn' | 'error' | 'none'`
 - **Default:** `'error'`
