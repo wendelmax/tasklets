@@ -18,7 +18,7 @@ export interface TaskOptions<T = any> {
   args?: any[];
   /** Cancels the task: removed from the queue, or its worker terminated if already running. Rejects with signal.reason. */
   signal?: AbortSignal;
-  /** Per-task timeout in ms, measured from dispatch to a worker. Overrides the global timeout; 0 disables it. */
+  /** Per-task timeout in ms, execution time only (queue wait and worker startup excluded). Overrides the global timeout; 0 disables it. */
   timeout?: number;
 }
 

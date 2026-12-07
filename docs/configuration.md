@@ -98,7 +98,7 @@ tasklets.configure({ adaptive: true });
 
 Global task timeout. If a task runs longer than this, it is rejected with a `"Task timed out"` error (`name: 'TimeoutError'`, `code: 'ERR_TASK_TIMEOUT'`) and the stuck worker is terminated.
 
-The timer is per task and fires on time. It measures execution time: it starts when the task is dispatched to a worker, so time spent waiting in the queue does not count.
+The timer is per task and fires on time. It measures execution time: it starts when the task reaches a running worker, so neither time spent waiting in the queue nor worker thread startup counts.
 
 ```javascript
 tasklets.configure({ timeout: 5000 }); // reject tasks after 5 seconds

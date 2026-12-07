@@ -126,6 +126,30 @@ describe('AbortSignal and per-task timeout', () => {
             await expect(tasklets.run(slow)).rejects.toThrow('Task timed out after 100ms');
         });
 
+        test('does not count worker startup against the timeout', async () => {
+            tasklets = new Tasklets({ logging: 'none', maxWorkers: 1, timeout: 200 });
+
+            // Cold pool: the worker is spawned for this task, so no timer yet
+            const cold = tasklets.run(() => 'cold');
+            const [coldTask] = tasklets.activeTasks.values();
+            expect(tasklets.workerPool[0].online).toBe(false);
+            expect(coldTask.timer).toBeNull();
+
+            await expect(cold).resolves.toBe('cold');
+            expect(tasklets.workerPool[0].online).toBe(true);
+
+            // Warm worker: the timer is armed immediately on dispatch
+            const warm = tasklets.run(() => 'warm');
+            const [warmTask] = tasklets.activeTasks.values();
+            expect(warmTask.timer).not.toBeNull();
+            await expect(warm).resolves.toBe('warm');
+        });
+
+        test('timeout still fires for a task dispatched to a starting worker', async () => {
+            tasklets = new Tasklets({ logging: 'none', maxWorkers: 1, timeout: 100 });
+            await expect(tasklets.run(spin)).rejects.toMatchObject({ code: 'ERR_TASK_TIMEOUT' });
+        });
+
         test('measures execution time, not time spent in the queue', async () => {
             tasklets = new Tasklets({ logging: 'none', maxWorkers: 1, timeout: 400 });
             const task = () => new Promise(r => setTimeout(() => r('ok'), 250));
