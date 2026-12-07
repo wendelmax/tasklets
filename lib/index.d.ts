@@ -1,7 +1,8 @@
 export interface TaskletsConfig {
   maxWorkers?: number | 'auto';          // Number of worker threads (or 'auto' for CPU count)
   workers?: number;                      // Alias for maxWorkers (deprecated, use maxWorkers)
-  minWorkers?: number;                   // Minimum workers to keep alive
+  minWorkers?: number;                   // Workers kept warm (spawned on creation when prewarm is on); 0 = fully lazy
+  prewarm?: boolean;                     // Spawn minWorkers eagerly and replenish them (default true; false for the singleton)
   idleTimeout?: number;          // Time in ms before killing idle workers
   timeout?: number;              // Global task timeout in ms (execution time; 0 = none). Overridable per task
   logging?: 'debug' | 'info' | 'warn' | 'error' | 'none';
@@ -72,6 +73,9 @@ export declare class Tasklets {
   getStats(): TaskletStats;
   getHealth(): { status: string; workers: number; memoryUsagePercent: number };
 
+  /** Spawns workers up to `count` (default minWorkers) and resolves with the number of ready workers. */
+  warmup(count?: number): Promise<number>;
+
   /** Terminates all workers. Running and queued tasks are rejected with code 'ERR_TASKLETS_TERMINATED'. */
   terminate(): Promise<void>;
   /** Emits 'shutdown', then terminate(). Running and queued tasks are rejected with code 'ERR_TASKLETS_TERMINATED'. */
@@ -83,6 +87,7 @@ export declare class Tasklets {
   static runAll<T = any>(tasks: Array<TaskFunction<T> | TaskOptions<T>>, options?: { signal?: AbortSignal }): Promise<Array<T>>;
   static batch<T = any>(tasks: Array<TaskFunction<T> | BatchTask<T>>, options?: BatchOptions): Promise<Array<{ name: string; result?: T; error?: string; success: boolean }>>;
   static retry<T = any>(task: TaskFunction<T>, options?: RetryOptions): Promise<T>;
+  static warmup(count?: number): Promise<number>;
   static configure(config: TaskletsConfig): void;
   static enableAdaptiveMode(): void;
   static setWorkloadType(type: 'cpu' | 'io' | 'mixed'): void;
