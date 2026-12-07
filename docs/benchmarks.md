@@ -16,6 +16,7 @@ The `benches/` directory contains ready-to-run benchmark scripts.
 | `benches/scaling-test.js` | Worker-pool scaling behaviour: burst spawning and idle-timeout scale-down |
 | `benches/sync-io-comparison.js` | Sync I/O offloading: `fs.readFileSync` on the main thread vs. offloaded to a worker via the `MODULE:` prefix |
 | `benches/transfer.js` | Round trip of a large payload (64 MB by default): structured-clone copy vs. zero-copy `transfer`, time and peak RSS |
+| `benches/coalesce.js` | Throughput of 50,000 trivial tasks via `runAll()` with and without `coalesce` (several chunk sizes), plus a large-task case |
 
 ### Running the benchmarks
 
@@ -37,6 +38,10 @@ node benches/scaling-test.js
 
 # Sync I/O: main thread vs. offloaded via Tasklets
 node benches/sync-io-comparison.js
+
+# Small-task throughput with coalescing: [taskCount] [workers]
+node benches/coalesce.js
+node benches/coalesce.js 50000 4
 ```
 
 ---
@@ -67,7 +72,9 @@ Tasklets shines when tasks are **CPU-bound** and take longer than the thread-dis
 
 ### When Tasklets adds overhead
 
-For **very short** operations (< 1 ms of actual work), the cost of serializing arguments, spawning or waking a worker, and deserializing the result can exceed the savings. In those cases, run the operation directly on the main thread or batch many small operations into a single `run()` call.
+For **very short** operations (< 1 ms of actual work), the cost of serializing arguments, spawning or waking a worker, and deserializing the result can exceed the savings. In those cases, run the operation directly on the main thread, or pass `{ coalesce: true }` to `runAll()`/`batch()` so many tasks share one worker message.
+
+On a 14-thread Linux machine (Node 24), `benches/coalesce.js` ran 50,000 `(x) => x + 1` tasks at about 200,000 tasks/s without coalescing and about 1.4–1.8 million tasks/s with it. Without coalescing the main thread is the bottleneck (a few microseconds of messaging and promise work per task), so throughput barely depends on the worker count. Large tasks (`fib(27)`) ran at the same speed either way. Numbers vary by machine; run the script on yours.
 
 ### I/O-bound tasks
 

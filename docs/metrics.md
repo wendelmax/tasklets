@@ -25,6 +25,8 @@ console.log(stats);
 */
 ```
 
+With `runAll`/`batch` `{ coalesce }`, `totalTasks`, `processedTasks` and `throughput` count every task of a chunk, while `activeTasks` and `queuedTasks` count chunks (one message each). `avgTaskTime` records each chunk's duration divided by its task count.
+
 ### Metrics Manager
 The internal `MetricsManager` uses a rolling window (default: 100 tasks) to calculate the average execution time, providing a more accurate "current" performance view than a lifetime average.
 
