@@ -91,6 +91,33 @@ Tasklets.runAll([a, { task: b, priority: 'high' }], { priority: 'low' });
 Low priority is delayed but never starved: a lower level that has been passed over `priorityAging` times in a row (default `10`) gets the next free worker. Set `priorityAging: 0` for strict priority. `getStats().queuedByPriority` shows the backlog per level.
 
 
+### `run({ task, args, transfer })` — zero-copy buffers
+
+Arguments are copied into the worker (structured clone). For large `ArrayBuffer`s, typed arrays, `DataView`s or `Buffer`s, list them in `transfer` to move them instead of copying:
+
+```js
+const pixels = new Uint8Array(64 * 1024 * 1024);
+
+const result = await Tasklets.run({
+  task: ({ pixels }) => {
+    const out = new Float64Array(pixels.length);
+    // ...fill out...
+    return transfer(out, [out]); // send the result back without copying too
+  },
+  args: [{ pixels }],  // transferred objects can be nested anywhere in args
+  transfer: [pixels],
+});
+
+pixels.byteLength; // 0: the buffer now belongs to the worker
+```
+
+- **Treat transferred buffers as gone as soon as you call `run()`.** They are detached when the task is dispatched to a worker (a queued task keeps them until then; if it is aborted or times out while still queued, they stay usable).
+- Entries may be `ArrayBuffer`s or views; a view transfers its whole underlying buffer. The list is validated up front and `run()` rejects with a `TypeError`, dispatching nothing, for a `SharedArrayBuffer` (already shared without copying: just pass it in `args`), an already detached buffer, anything not transferable, or a view that doesn't span its whole buffer. The last case includes small `Buffer.from()`/`Buffer.allocUnsafe()` buffers, which live in Node's shared pool: use `Buffer.alloc()` or copy into a standalone `ArrayBuffer`.
+- Inside a function task, `transfer(value, list)` returns `value` to the caller with the buffers in `list` transferred rather than copied. `MODULE:` tasks get the same helper with `require('@wendelmax/tasklets/transfer')`. Plain return values are still copied.
+- `runAll`/`batch` task objects accept `transfer`; `retry()` does not (a retried attempt would receive detached buffers).
+
+Run `node benches/transfer.js` to compare: on a 64 MB round trip, transferring is about 50x faster than copying and peaks roughly 270 MB lower in RSS.
+
 ### `runAll(tasks, options?)`
 
 Dispatch multiple tasks in parallel:

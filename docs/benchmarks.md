@@ -15,6 +15,7 @@ The `benches/` directory contains ready-to-run benchmark scripts.
 | `benches/optimization-benchmark.js` | End-to-end throughput when dispatching 1,000 tasks via `runAll()` |
 | `benches/scaling-test.js` | Worker-pool scaling behaviour: burst spawning and idle-timeout scale-down |
 | `benches/sync-io-comparison.js` | Sync I/O offloading: `fs.readFileSync` on the main thread vs. offloaded to a worker via the `MODULE:` prefix |
+| `benches/transfer.js` | Round trip of a large payload (64 MB by default): structured-clone copy vs. zero-copy `transfer`, time and peak RSS |
 
 ### Running the benchmarks
 

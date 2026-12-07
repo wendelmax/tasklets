@@ -250,6 +250,57 @@ await tasklets.run(myTask, () => 'callback');
 await tasklets.run(myTask, { key: 'value' }, [1, 2, 3]);
 ```
 
+### Transferring large buffers (`transfer`)
+
+Arguments are copied with the Structured Clone Algorithm. To move large binary data instead, use the options form of `run()` (or task objects in `runAll`/`batch`) and list the buffers in `transfer`:
+
+```javascript
+const data = new Float64Array(8_000_000);
+
+const total = await tasklets.run({
+    task: (values) => values.reduce((a, b) => a + b, 0),
+    args: [data],
+    transfer: [data],
+});
+
+data.length; // 0: the buffer was moved to the worker
+```
+
+Rules:
+
+- Entries can be `ArrayBuffer`s or views (`TypedArray`, `DataView`, `Buffer`); a view transfers its underlying buffer. They may be nested anywhere inside `args`.
+- Ownership moves when the task is dispatched to a worker. Treat transferred buffers as gone as soon as you call `run()`; only a task aborted or timed out while still queued leaves them usable.
+- `run()` validates the list before dispatching anything and rejects with a `TypeError` for:
+  - a `SharedArrayBuffer`: it is already shared with workers without copying, so pass it in `args` only;
+  - a detached buffer (already transferred);
+  - a view that does not span its whole `ArrayBuffer`, such as a `subarray()` or a small `Buffer.from()`/`Buffer.allocUnsafe()` buffer from Node's internal pool, since transferring it would detach unrelated data. Use `Buffer.alloc()` or copy into a standalone `ArrayBuffer`;
+  - any other value.
+- `retry()` does not accept `transfer`: retried attempts would receive detached buffers.
+
+Results are copied back too. A function task can return a value without copying by calling the `transfer(value, list)` helper, which is available inside every function task:
+
+```javascript
+const image = await tasklets.run((width, height) => {
+    const out = new Uint8ClampedArray(width * height * 4);
+    // ...render...
+    return transfer(out, [out]);
+}, 4096, 4096);
+```
+
+`transfer` is injected by the worker, so it needs no import. TypeScript users can declare it with `declare const transfer: import('@wendelmax/tasklets').TransferResultFunction;`. `MODULE:` tasks require the same helper:
+
+```javascript
+// render-worker.cjs
+const { transfer } = require('@wendelmax/tasklets/transfer');
+
+module.exports = (size) => {
+    const out = new Uint8Array(size);
+    return transfer(out, [out]);
+};
+```
+
+The BigInt/Symbol result restrictions still apply to the wrapped value. See `benches/transfer.js` for a copy vs. transfer comparison.
+
 ---
 
 ## Passing Class Instances (Beans / Services)

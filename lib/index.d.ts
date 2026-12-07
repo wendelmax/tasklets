@@ -17,9 +17,24 @@ export type TaskPriority = 'high' | 'normal' | 'low';
 
 export type TaskFunction<T = any> = ((...args: any[]) => T | Promise<T>) | string;
 
+/** Values accepted in `transfer`: an ArrayBuffer, or a view (TypedArray, DataView, Buffer) that spans its whole buffer. */
+export type TransferableValue = ArrayBuffer | ArrayBufferView;
+
+/**
+ * Signature of the `transfer(value, list)` helper available inside function tasks
+ * (and from '@wendelmax/tasklets/transfer' in MODULE: tasks) to return buffers without copying.
+ */
+export type TransferResultFunction = <V>(value: V, list: TransferableValue[]) => V;
+
 export interface TaskOptions<T = any> {
   task: TaskFunction<T>;
   args?: any[];
+  /**
+   * Buffers to move to the worker instead of copying them. They are detached in the
+   * caller when the task is dispatched: treat them as gone once run() is called.
+   * Not supported by retry().
+   */
+  transfer?: TransferableValue[];
   /** Cancels the task: removed from the queue, or its worker terminated if already running. Rejects with signal.reason. */
   signal?: AbortSignal;
   /** Per-task timeout in ms, execution time only (queue wait and worker startup excluded). Overrides the global timeout; 0 disables it. */
