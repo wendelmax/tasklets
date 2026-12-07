@@ -114,3 +114,22 @@ const result = await tasklets.run('MODULE:/path/to/worker.cjs', data);
 ```
 
 For a deep dive into these features, see the [Configuration Guide](configuration.md) and the [Full Configuration Example](examples/basics/03-configuration.js).
+
+## 6. Worker Contexts (Long-Lived State)
+
+Build expensive state once per worker and reuse it across tasks.
+
+```javascript
+const tasklets = require('@wendelmax/tasklets');
+
+const ctx = await tasklets.createContext((size) => {
+    const table = new Float64Array(size);
+    for (let i = 0; i < size; i++) table[i] = Math.sqrt(i);
+    return { table };
+}, 1_000_000);
+
+const values = await Promise.all([1, 2, 3].map(i => ctx.run((env, i) => env.table[i], i)));
+await ctx.close();
+```
+
+Full runnable example: [examples/advanced/04-worker-context.js](examples/advanced/04-worker-context.js).

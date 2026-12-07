@@ -13,7 +13,8 @@ import tasklets, {
 } from '../../lib/index';
 import type {
   TaskletsConfig,
-  TaskletStats
+  TaskletStats,
+  TaskletsContext
 } from '../../lib/index';
 
 // Test basic imports and types
@@ -78,6 +79,16 @@ async function testTypeScriptAPI() {
     return 'Retry task completed';
   }, { attempts: 3, delay: 1000 });
   console.log('Retry functionality working:', retryResult);
+
+  // Test worker contexts
+  const ctx: TaskletsContext<{ base: number }> = await tasklets.createContext((base: number) => ({ base }), 40);
+  const ctxResult: number = await ctx.run((env, n: number) => env.base + n, 2);
+  const ctxOptionsResult = await ctx.run<number>({ task: (env) => env.base, timeout: 1000 });
+  await ctx.close();
+  // Type-checked only (not called): the module path does not exist
+  const makeModuleContext = (): Promise<TaskletsContext> =>
+    tasklets.createContext({ init: 'MODULE:/abs/path/init.js', dispose: (env: any) => env.close() });
+  console.log('Worker contexts working:', ctxResult, ctxOptionsResult, typeof makeModuleContext);
 
   // Test statistics
   const stats: TaskletStats = tasklets.getStats();

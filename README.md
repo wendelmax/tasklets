@@ -181,6 +181,45 @@ const result = await Tasklets.retry(unstableTask, {
 });
 ```
 
+### `createContext(init, ...args)` — worker contexts
+
+Keep expensive state (an ML model, a DB connection, a parsed config, a lookup table) alive inside the workers across tasks, instead of rebuilding it in every task:
+
+```js
+const ctx = await Tasklets.createContext(
+  (size) => ({ table: buildTable(size) }), // init: runs once per worker
+  1_000_000                                 // init args
+);
+
+const result = await ctx.run((env, input) => env.table[input], 42); // task(env, ...args)
+await ctx.close();
+```
+
+Options form, with a cleanup hook:
+
+```js
+const db = await pool.createContext({
+  init: `MODULE:${path.resolve('./workers/db-init.cjs')}`, // may require() dependencies
+  args: [connectionString],
+  dispose: `MODULE:${path.resolve('./workers/db-close.cjs')}`, // dispose(env)
+});
+
+await db.run({ task: 'MODULE:/abs/path/query.cjs', args: [sql], timeout: 5000 });
+```
+
+How it works:
+
+- **Per worker, lazily.** A context is not pinned to one worker, so its tasks still run in parallel. The first time a worker runs a task of the context, it runs `init(...args)` (awaited), keeps the result as `env`, then runs `task(env, ...args)`. Later tasks on that worker reuse `env`; the init source is only sent to workers that do not have it yet. With N workers there can be **up to N copies** of the state.
+- **Eager first init.** `createContext()` resolves once the context has been initialized on one worker, so a broken `init` rejects right away (it waits for a free worker like any task, and is subject to the global `timeout`).
+- **`init`** is a self-contained function or a `'MODULE:/abs/path'` string. `require` is not available inside function tasks, so load dependencies with `MODULE:`: the module exports the init function, or any non-function value, which is then used as `env` directly. `allowedModules` applies.
+- **Init failures.** If `init` throws in a worker, the task rejects with `Context initialization failed: <original message>` and `code: 'ERR_CONTEXT_INIT'`. Nothing is cached, so the next task on that worker retries the init.
+- **Lost workers.** A worker terminated by a timeout, an abort, a crash or idle scale-down loses its `env` (`dispose` does not run); the next worker that runs a task of the context initializes it again. Init time counts toward the `timeout` of the task that triggers it.
+- **`ctx.run(task, ...args)` / `ctx.run({ task, args, signal, timeout, priority, transfer })`** behave like `run()`: same queueing and `priority`, timeouts, `AbortSignal`, zero-copy `transfer` (in both directions) and shutdown rejection. `task` may also be a `MODULE:` string; it is called as `task(env, ...args)`.
+- **`ctx.close()`** rejects new `ctx.run()` calls with `code: 'ERR_CONTEXT_CLOSED'`, waits for the tasks already submitted (queued or running) to settle, then runs `dispose(env)` and drops the state in every worker that holds it. It rejects with `code: 'ERR_CONTEXT_DISPOSE'` if a `dispose` throws. Calling it again returns the same promise.
+- **`shutdown()`** closes all contexts: their pending tasks are rejected with `ERR_TASKLETS_TERMINATED` and the workers' state is freed with the threads, without running `dispose`. Call `ctx.close()` before `shutdown()` when cleanup matters.
+
+See [`docs/examples/advanced/04-worker-context.js`](docs/examples/advanced/04-worker-context.js).
+
 ### `configure(config)`
 
 Update pool settings at runtime:
