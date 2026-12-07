@@ -41,6 +41,15 @@ async function testTypeScriptAPI() {
   }, { timeout: 5000 });
   console.log('Basic task execution:', result);
 
+  // Test zero-copy transfer option
+  const payload = new Uint8Array(16).fill(1);
+  const transferred = await tasklets.run<number>({
+    task: (bytes: Uint8Array) => bytes.length,
+    args: [payload],
+    transfer: [payload]
+  });
+  console.log('Transfer working:', transferred);
+
   // Test runAll with proper typing
   const results = await tasklets.runAll([
     () => 'Task 1',
