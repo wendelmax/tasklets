@@ -36,7 +36,7 @@ describe('Configuration Management Tests', () => {
       });
 
       const stats = tasklets.getStats();
-      expect(stats.config.maxWorkers).toBe(os.cpus().length);
+      expect(stats.config.maxWorkers).toBe(os.availableParallelism());
     });
 
     test('should handle numeric worker count', () => {
@@ -213,7 +213,7 @@ describe('Configuration Management Tests', () => {
     test('should auto-detect CPU cores', () => {
       tasklets.configure({ maxWorkers: 'auto' });
       const stats = tasklets.getStats();
-      expect(stats.config.maxWorkers).toBe(os.cpus().length);
+      expect(stats.config.maxWorkers).toBe(os.availableParallelism());
     });
 
     test('should handle explicit worker count', () => {

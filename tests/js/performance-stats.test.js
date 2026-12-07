@@ -63,7 +63,7 @@ describe('Performance Monitoring Tests', () => {
     test('should handle auto worker configuration', () => {
       tasklets.configure({ maxWorkers: 'auto' });
       const stats = tasklets.getStats();
-      const cpuCount = os.cpus().length;
+      const cpuCount = os.availableParallelism();
       expect(stats.config.maxWorkers).toBe(cpuCount);
     });
   });

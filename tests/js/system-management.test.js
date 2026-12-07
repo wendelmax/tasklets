@@ -245,7 +245,7 @@ describe('System Management Tests', () => {
       tasklets.configure({ maxWorkers: 'auto' });
 
       const stats = tasklets.getStats();
-      const cpuCount = require('os').cpus().length;
+      const cpuCount = require('os').availableParallelism();
 
       expect(stats.config.maxWorkers).toBe(cpuCount);
     });
@@ -637,7 +637,7 @@ describe('System Management Tests', () => {
 
     test('should handle system resource constraints', async () => {
       // Test with different worker configurations
-      const systemCpus = require('os').cpus().length;
+      const systemCpus = require('os').availableParallelism();
 
       // Test with more workers than CPUs
       tasklets.configure({ maxWorkers: systemCpus * 2 });

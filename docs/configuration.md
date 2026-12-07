@@ -28,13 +28,13 @@ For advanced features, see:
 
 ### `maxWorkers`
 - **Type:** `number | 'auto'`
-- **Default:** `os.cpus().length`
+- **Default:** `os.availableParallelism()`
 
-Maximum number of worker threads in the pool. Use `'auto'` to set based on CPU count.
+Maximum number of worker threads in the pool. Use `'auto'` to set based on the CPUs available to the process (respects CPU affinity, always at least 1).
 
 ```javascript
 tasklets.configure({ maxWorkers: 4 });
-tasklets.configure({ maxWorkers: 'auto' }); // same as os.cpus().length
+tasklets.configure({ maxWorkers: 'auto' }); // same as os.availableParallelism()
 ```
 
 ---
@@ -122,9 +122,9 @@ Maximum system memory usage percentage. When the system memory exceeds this thre
 tasklets.configure({ maxMemory: 80 }); // block new workers above 80% memory
 ```
 
-The check uses `os.totalmem()` and `os.freemem()`, making it portable across machines with different memory sizes.
+The check is container-aware: it uses `process.constrainedMemory()` and `process.availableMemory()`, so inside Docker, Kubernetes or any cgroup-limited environment the percentage is relative to the container's memory limit, not the host's RAM. Without a limit it falls back to the host totals.
 
-> **Note on Safety:** Even if set to `0`, Tasklets has internal safety thresholds. If free system memory drops below **15%**, it slows down new worker spawning. If it drops below **5%**, it limits the pool to **1 worker** maximum to prevent Out Of Memory (OOM) crashes. Setting `maxMemory` allows you to define a stricter limit.
+> **Note on Safety:** Even if set to `0`, Tasklets has internal safety thresholds. If free memory (relative to the container limit, when there is one) drops below **15%**, it slows down new worker spawning. If it drops below **5%**, it limits the pool to **1 worker** maximum to prevent Out Of Memory (OOM) crashes. Setting `maxMemory` allows you to define a stricter limit.
 
 ---
 
