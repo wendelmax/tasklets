@@ -15,7 +15,9 @@ console.log(stats);
   activeTasks: 2,          // Hardware tasks currently running
   activeWorkers: 2,        // Workers busy with tasks
   totalWorkers: 4,         // Total workers in the pool (idle + busy)
+  idleWorkers: 2,          // Workers ready for a task
   queuedTasks: 0,          // Tasks waiting for a free worker
+  queuedByPriority: { high: 0, normal: 0, low: 0 }, // queuedTasks split by priority
   throughput: 15,          // Tasks processed per second (rolling)
   avgTaskTime: 42.5,       // Average execution time in ms (last 100 tasks)
   totalTasks: 1500,        // Total tasks ever received

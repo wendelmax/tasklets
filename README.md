@@ -31,6 +31,22 @@ const result = await pool.run(myTask, arg1, arg2);
 await pool.shutdown();
 ```
 
+## What's new in v3.1
+
+- **Cancellation and precise timeouts:** `run({ task, signal, timeout })` accepts an `AbortSignal`, and timeouts count execution time only ([details](#run-task-args-signal-timeout-))
+- **Task priority:** `'high'` / `'normal'` / `'low'` queues, with aging so low priority is never starved ([details](#task-priority))
+- **Zero-copy transfer:** move large buffers to and from workers instead of copying them ([details](#run-task-args-transfer--zero-copy-buffers))
+- **Coalescing:** `runAll(tasks, { coalesce: true })` packs many small tasks per worker message, up to ~10x throughput for sub-millisecond tasks ([details](#coalescing-small-tasks))
+- **Worker contexts:** `createContext(init)` keeps expensive state (models, connections, lookup tables) alive in workers across tasks ([details](#createcontextinit-args--worker-contexts))
+- **Warm pools that exit cleanly:** new pools spawn `minWorkers` up front, `warmup()` waits for them, and idle workers no longer keep the process alive ([details](#warmupcount))
+- **Container-aware sizing:** memory limits and CPU count come from cgroups (`process.constrainedMemory()`, `os.availableParallelism()`)
+
+**Behavior changes from 3.0:**
+
+- `shutdown()` rejects running and queued tasks with `code: 'ERR_TASKLETS_TERMINATED'` instead of leaving their promises pending forever. Handle those rejections (see [`shutdown()`](#shutdown)).
+- `new Tasklets()` spawns `minWorkers` (default 1) workers immediately. Pass `prewarm: false` (or `minWorkers: 0`) to keep a pool lazy. The default singleton stays lazy.
+- Idle workers are `unref()`'d: a script exits once its tasks finish, without calling `shutdown()`.
+
 ## Why v3.0?
 
 Complete rewrite from v2.x focused on performance, maintainability, and Node 22+ features.
@@ -76,7 +92,7 @@ controller.abort(); // rejects with signal.reason (an AbortError by default)
 
 - A queued task is removed from the queue; a running one has its worker terminated (the only way to stop synchronous code). The pool spawns a fresh worker on demand.
 - `timeout` counts execution time only: time waiting in the queue and worker thread startup are excluded. A timeout rejects with an `Error` whose `name` is `'TimeoutError'` and `code` is `'ERR_TASK_TIMEOUT'`.
-- `runAll(tasks, { signal })`, `batch(tasks, { signal })` and `retry(task, { signal, timeout })` accept the same options; task objects in `runAll`/`batch` may set their own `signal` and `timeout`.
+- `runAll(tasks, { signal })`, `batch(tasks, { signal })` and `retry(task, { signal, timeout })` accept the same options; task objects in `runAll`/`batch` may set their own `signal`, `timeout`, `priority` and `transfer`.
 
 ### Task priority
 
@@ -242,6 +258,7 @@ Tasklets.configure({
 ```js
 console.log(Tasklets.getStats());
 // { activeTasks, activeWorkers, totalWorkers, queuedTasks,
+//   queuedByPriority: { high, normal, low },
 //   idleWorkers, throughput, avgTaskTime, totalTasks,
 //   processedTasks, config }
 
@@ -382,6 +399,17 @@ try {
 }
 ```
 
+Errors raised by the pool itself carry a `code` (or `name`) you can branch on:
+
+| `code` / `name` | Raised when |
+|-----------------|-------------|
+| `ERR_TASK_TIMEOUT` (`name: 'TimeoutError'`) | A task exceeded its `timeout` |
+| `signal.reason` (`name: 'AbortError'` by default) | The task's `AbortSignal` was aborted |
+| `ERR_TASKLETS_TERMINATED` | The pool was shut down while the task was running or queued |
+| `ERR_CONTEXT_INIT` | A worker context's `init` threw |
+| `ERR_CONTEXT_CLOSED` | `ctx.run()` after `ctx.close()` |
+| `ERR_CONTEXT_DISPOSE` | A context's `dispose` threw during `ctx.close()` |
+
 `batch()` captures per-task errors instead of failing fast:
 
 ```js
@@ -464,8 +492,8 @@ run(fn, args)
   │                                execute fn
   │   ←───────────────────────     postMessage(result)
   │
-  └─ all busy? ──Yes──→ enqueue
-      (ring buffer, O(1))          dispatch when worker frees
+  └─ all busy? ──Yes──→ enqueue by priority
+      (ring buffer per level, O(1))  dispatch when worker frees
 ```
 
 **Data structures** on the main thread:
@@ -475,13 +503,16 @@ run(fn, args)
 | `idleWorkers` | `Set` | O(1) idle worker lookup |
 | `workerMap` | `WeakMap` | Resolves worker by thread reference |
 | `fnCache` | `WeakMap` | Caches `toString()` for reused functions |
-| `taskQueue` | array + offset | Ring-buffer (no `shift()` reindexing) |
+| `taskQueue` | `PriorityQueue` | One ring buffer per priority level (no `shift()` reindexing), with aging |
 | `activeTasks` | `Map` | In-flight task tracking |
 
 Each worker also caches compiled task functions by source (bounded `Map`, 256 entries), so a reused function is compiled once per worker instead of once per task.
 
 - **Fast Path**: dispatch immediately when a worker is idle (no queuing)
 - **Slow Path**: enqueue when all workers busy, dispatch as soon as one frees up
+- **Coalesced chunks**: with `coalesce`, one message carries many tasks; the worker runs them in order and replies once
+- **Worker contexts**: each worker keeps a `Map` of context id → `env`; the init source is sent only to workers that do not have it yet
+- **Process lifetime**: idle workers are `unref()`'d and re-`ref()`'d when they get work, so an idle pool never keeps the process alive
 - **Secret auth**: each pool generates a random 32-byte hex token; workers validate every message
 
 ---
